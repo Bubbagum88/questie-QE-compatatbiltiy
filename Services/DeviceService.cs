@@ -292,8 +292,9 @@ namespace questie.Services
             }
             if (props.TryGetValue("ro.boot.vbmeta.device_state", out var s))
             {
-                if (s.Contains("locked", StringComparison.OrdinalIgnoreCase)) return "locked";
+                // check "unlocked" first: "unlocked" also contains "locked"
                 if (s.Contains("unlocked", StringComparison.OrdinalIgnoreCase)) return "unlocked";
+                if (s.Contains("locked", StringComparison.OrdinalIgnoreCase)) return "locked";
             }
             return "unknown";
         }
