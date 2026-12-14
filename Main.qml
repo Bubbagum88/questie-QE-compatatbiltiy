@@ -613,6 +613,14 @@ ApplicationWindow {
                     anchors.fill: parent
                     spacing: 8
                     Button {
+                        text: "mods"
+                        Layout.fillWidth: true
+                        onClicked: {
+                            modsDialog.open();
+                            if (Device.connected && !Mods.busy) Mods.refresh(Device.serial, Device.adbPath);
+                        }
+                    }
+                    Button {
                         text: "settings"
                         Layout.fillWidth: true
                         onClicked: settingsDialog.open()
@@ -722,6 +730,162 @@ ApplicationWindow {
                 }
             }
         }
+    }
+
+    Dialog {
+        id: modsDialog
+        title: "mods"
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(win.width - 40, 720)
+        height: win.height - 40
+        standardButtons: Dialog.Close
+
+        property var entries: JSON.parse(Mods.catalogJson)
+        property string pendingRemoveId: ""
+        property string pendingRemoveName: ""
+
+        function canAct() { return Device.connected && !Mods.busy && !Firmware.busy && !Device.busy; }
+        function isInstalled(e) { return e.state.indexOf("installed") === 0; }
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 8
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                color: palette.placeholderText
+                font.pixelSize: 12
+                text: "installs the latest release of each from github. magisk modules need a rooted headset: allow the magisk prompt on the headset the first time. install from the top down, and reboot after magisk modules."
+            }
+
+            ScrollView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                ColumnLayout {
+                    width: modsDialog.availableWidth - 16
+                    spacing: 8
+                    Repeater {
+                        model: modsDialog.entries
+                        delegate: Frame {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            RowLayout {
+                                anchors.fill: parent
+                                spacing: 12
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+                                    Label {
+                                        text: modelData.name + (modelData.kind === "magisk" ? "  (magisk module)" : modelData.kind === "link" ? "  (link)" : "")
+                                        font.bold: true
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.WordWrap
+                                        font.pixelSize: 12
+                                        text: modelData.description
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.WordWrap
+                                        font.pixelSize: 11
+                                        color: palette.placeholderText
+                                        text: "by " + modelData.credit
+                                              + (modelData.quest1Only && Device.connected && Device.codename !== "monterey" ? "  ·  made for the quest 1" : "")
+                                              + (modelData.state !== "" ? "  ·  " + modelData.state : "")
+                                    }
+                                }
+                                ColumnLayout {
+                                    spacing: 4
+                                    Button {
+                                        Layout.fillWidth: true
+                                        visible: modelData.kind !== "link"
+                                        text: modsDialog.isInstalled(modelData) ? "update" : "install"
+                                        enabled: modsDialog.canAct()
+                                        onClicked: Mods.install(modelData.id, Device.serial, Device.adbPath)
+                                    }
+                                    Button {
+                                        Layout.fillWidth: true
+                                        visible: modelData.kind !== "link"
+                                        text: "remove"
+                                        enabled: modsDialog.canAct() && modsDialog.isInstalled(modelData)
+                                        onClicked: {
+                                            modsDialog.pendingRemoveId = modelData.id;
+                                            modsDialog.pendingRemoveName = modelData.name;
+                                            modsRemoveDialog.open();
+                                        }
+                                    }
+                                    Button {
+                                        Layout.fillWidth: true
+                                        text: "page"
+                                        onClicked: Qt.openUrlExternally(modelData.page)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Button {
+                    text: "refresh"
+                    enabled: modsDialog.canAct()
+                    onClicked: Mods.refresh(Device.serial, Device.adbPath)
+                }
+                Button {
+                    text: "reboot headset"
+                    enabled: modsDialog.canAct()
+                    onClicked: Device.reboot("system")
+                }
+                Button {
+                    text: "cancel"
+                    visible: Mods.busy
+                    onClicked: Mods.cancel()
+                }
+                Label {
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
+                    text: Device.connected ? Mods.status : "connect a headset and press refresh on the main screen."
+                }
+            }
+            ProgressBar {
+                Layout.fillWidth: true
+                visible: Mods.busy
+                indeterminate: Mods.progress < 0
+                value: Mods.progress < 0 ? 0 : Mods.progress
+            }
+            ScrollView {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 110
+                TextArea {
+                    text: Mods.log
+                    readOnly: true
+                    wrapMode: Text.WrapAnywhere
+                    font.family: "Consolas, monospace"
+                    font.pixelSize: 12
+                    onTextChanged: cursorPosition = length
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: modsRemoveDialog
+        title: "remove " + modsDialog.pendingRemoveName + "?"
+        modal: true
+        anchors.centerIn: parent
+        standardButtons: Dialog.Yes | Dialog.No
+        Label {
+            width: 380
+            wrapMode: Text.WordWrap
+            text: "apps are uninstalled with their settings. magisk modules are removed at the next reboot."
+        }
+        onAccepted: Mods.remove(modsDialog.pendingRemoveId, Device.serial, Device.adbPath)
     }
 
     Dialog {
